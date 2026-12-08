@@ -240,11 +240,6 @@ pub(super) fn complexity_cpu(node: &Arc<dyn ExecutionPlan>) -> Complexity {
                     n = n.plus(hash_or_comparison_key_complexity(expr))
                 }
             }
-            Partitioning::Range(range) => {
-                for expr in range.ordering() {
-                    n = n.plus(hash_or_comparison_key_complexity(&expr.expr))
-                }
-            }
             Partitioning::RoundRobinBatch(_) => {}
             Partitioning::UnknownPartitioning(_) => {}
         };

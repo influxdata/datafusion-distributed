@@ -1,4 +1,5 @@
 use super::get_distributed_user_codecs;
+use super::physical_plan::new_proto_converter;
 use crate::common::{deserialize_uuid, require_one_child, serialize_uuid};
 use crate::events::TaskCountRestriction;
 use crate::execution_plans::{
@@ -60,8 +61,10 @@ impl PhysicalExtensionCodec for DistributedCodec {
         buf: &[u8],
         inputs: &[Arc<dyn ExecutionPlan>],
         ctx: &TaskContext,
-        proto_converter: &dyn PhysicalProtoConverterExtension,
     ) -> datafusion::common::Result<Arc<dyn ExecutionPlan>> {
+        // DataFusion 54 does not hand the top-level converter to extension codecs, so the one the
+        // top-level physical protobuf operations use is created here.
+        let proto_converter: &dyn PhysicalProtoConverterExtension = &new_proto_converter();
         let DistributedExecProto {
             node: Some(distributed_exec_node),
         } = DistributedExecProto::decode(buf).map_err(|err| proto_error(format!("{err}")))?
@@ -290,12 +293,9 @@ impl PhysicalExtensionCodec for DistributedCodec {
         }
     }
 
-    fn try_encode(
-        &self,
-        node: Arc<dyn ExecutionPlan>,
-        buf: &mut Vec<u8>,
-        proto_converter: &dyn PhysicalProtoConverterExtension,
-    ) -> Result<()> {
+    fn try_encode(&self, node: Arc<dyn ExecutionPlan>, buf: &mut Vec<u8>) -> Result<()> {
+        // See `try_decode`.
+        let proto_converter: &dyn PhysicalProtoConverterExtension = &new_proto_converter();
         fn encode_stage_proto(stage: &Stage) -> StageProto {
             match stage {
                 Stage::Local(local) => StageProto {
@@ -789,7 +789,6 @@ fn new_network_broadcast_exec(
 
 #[cfg(test)]
 mod tests {
-    use super::super::physical_plan::new_proto_converter as default_proto_converter;
     use super::*;
 
     use crate::execution_plans::PRODUCER_SALT_DEFAULT;
@@ -805,10 +804,7 @@ mod tests {
             Partitioning, PhysicalSortExpr,
             expressions::{Column, col},
         },
-        physical_plan::{
-            ChildrenPropertiesMode, ExecutionPlan, ReplaceChildrenOptions, displayable,
-            sorts::sort::SortExec, union::UnionExec,
-        },
+        physical_plan::{ExecutionPlan, displayable, sorts::sort::SortExec, union::UnionExec},
     };
 
     fn empty_exec() -> Arc<dyn ExecutionPlan> {
@@ -861,9 +857,9 @@ mod tests {
         ));
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -893,9 +889,9 @@ mod tests {
             Arc::new(NetworkCoalesceExec::try_new(union.clone(), 1, 1)?);
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[union], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[union], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -927,9 +923,9 @@ mod tests {
             Arc::new(NetworkCoalesceExec::try_new(sort.clone(), 1, 1)?);
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[sort], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[sort], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -948,9 +944,9 @@ mod tests {
         ));
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -971,9 +967,9 @@ mod tests {
         ));
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[empty_exec()], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[empty_exec()], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -992,9 +988,9 @@ mod tests {
         ));
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[empty_exec()], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[empty_exec()], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -1016,9 +1012,9 @@ mod tests {
             Arc::new(NetworkCoalesceExec::try_new(flight.clone(), 1, 1)?);
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[flight], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[flight], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -1046,9 +1042,9 @@ mod tests {
             Arc::new(NetworkCoalesceExec::try_new(union.clone(), 1, 1)?);
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &[union], &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &[union], &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
 
         Ok(())
@@ -1092,9 +1088,9 @@ mod tests {
             )?);
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
 
-        let decoded = codec.try_decode(&buf, &children, &ctx, &default_proto_converter())?;
+        let decoded = codec.try_decode(&buf, &children, &ctx)?;
         assert_eq!(repr(&plan), repr(&decoded));
         let decoded_union = decoded
             .downcast_ref::<ChildrenIsolatorUnionExec>()
@@ -1103,10 +1099,8 @@ mod tests {
             assert_eq!(decoded.soft, original.soft);
             assert_eq!(decoded.restriction, original.restriction);
         }
-        let rebuilt = Arc::clone(&decoded).replace_children(
-            decoded.children().into_iter().map(Arc::clone).collect(),
-            ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-        )?;
+        let rebuilt = Arc::clone(&decoded)
+            .with_new_children(decoded.children().into_iter().map(Arc::clone).collect())?;
         assert_eq!(repr(&decoded), repr(&rebuilt));
 
         Ok(())
@@ -1181,8 +1175,8 @@ mod tests {
             }
 
             let mut buf = Vec::new();
-            codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
-            let decoded = codec.try_decode(&buf, &[], &ctx, &default_proto_converter())?;
+            codec.try_encode(plan.clone(), &mut buf)?;
+            let decoded = codec.try_decode(&buf, &[], &ctx)?;
 
             assert!(
                 decoded
@@ -1226,8 +1220,8 @@ mod tests {
         ));
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
-        let decoded = codec.try_decode(&buf, &[], &ctx, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
+        let decoded = codec.try_decode(&buf, &[], &ctx)?;
 
         assert_eq!(repr(&plan), repr(&decoded));
 
@@ -1263,8 +1257,8 @@ mod tests {
         ));
 
         let mut buf = Vec::new();
-        codec.try_encode(plan.clone(), &mut buf, &default_proto_converter())?;
-        let decoded = codec.try_decode(&buf, &[empty_exec()], &ctx, &default_proto_converter())?;
+        codec.try_encode(plan.clone(), &mut buf)?;
+        let decoded = codec.try_decode(&buf, &[empty_exec()], &ctx)?;
 
         assert_eq!(repr(&plan), repr(&decoded));
 

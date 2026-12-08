@@ -6,7 +6,7 @@ use datafusion::datasource::memory::MemorySourceConfig;
 use datafusion::datasource::physical_plan::FileScanConfig;
 use datafusion::datasource::source::{DataSource, DataSourceExec};
 use datafusion::physical_expr::Partitioning;
-use datafusion::physical_plan::aggregates::{AggregateExec, GroupClusteringMode};
+use datafusion::physical_plan::aggregates::AggregateExec;
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::filter::FilterExec;
 use datafusion::physical_plan::joins::{
@@ -17,7 +17,7 @@ use datafusion::physical_plan::limit::{GlobalLimitExec, LocalLimitExec};
 use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::scalar_subquery::ScalarSubqueryExec;
 use datafusion::physical_plan::sorts::partial_sort::PartialSortExec;
-use datafusion::physical_plan::sorts::partitioned_topk::{PartitionedTopKExec, WindowFnKind};
+use datafusion::physical_plan::sorts::partitioned_topk::PartitionedTopKExec;
 use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::windows::BoundedWindowAggExec;
@@ -73,13 +73,6 @@ impl NodeDumpDisplay for MinimalNodeDumpDisplay {
             if let Some(config) = exec.limit_options() {
                 let _ = write!(out, ", lim=[{}]", config.limit);
             }
-            if *exec.group_clustering_mode() != GroupClusteringMode::None {
-                let _ = write!(
-                    out,
-                    ", group_clustering_mode={:?}",
-                    exec.group_clustering_mode()
-                );
-            }
             return Ok(Some(Cow::Owned(out)));
         }
         if let Some(exec) = plan.downcast_ref::<HashJoinExec>() {
@@ -126,7 +119,6 @@ impl NodeDumpDisplay for MinimalNodeDumpDisplay {
             let partitioning = match exec.partitioning() {
                 Partitioning::RoundRobinBatch(_) => format!("RoundRobinBatch({output_partitions})"),
                 Partitioning::Hash(_, _) => format!("Hash({output_partitions})"),
-                Partitioning::Range(_) => format!("Range({output_partitions})"),
                 Partitioning::UnknownPartitioning(_) => {
                     format!("UnknownPartitioning({output_partitions})")
                 }
@@ -173,13 +165,9 @@ impl NodeDumpDisplay for MinimalNodeDumpDisplay {
             }));
         }
         if let Some(exec) = plan.downcast_ref::<PartitionedTopKExec>() {
-            let kind = match exec.fn_kind() {
-                WindowFnKind::RowNumber => "row_number",
-                WindowFnKind::Rank => "rank",
-                WindowFnKind::DenseRank => "dense_rank",
-            };
+            // DataFusion 54 only builds PartitionedTopKExec for ROW_NUMBER.
             return Ok(Some(Cow::Owned(format!(
-                "PartitionedTopKExec: fn={kind}, fetch={}",
+                "PartitionedTopKExec: fn=row_number, fetch={}",
                 exec.fetch()
             ))));
         }
@@ -252,9 +240,8 @@ impl NodeDumpDisplay for MinimalNodeDumpDisplay {
 mod tests {
     use super::*;
     use datafusion::arrow::datatypes::Schema;
-    use datafusion::common::tree_node::TreeNodeRecursion;
     use datafusion::execution::TaskContext;
-    use datafusion::physical_expr::{EquivalenceProperties, PhysicalExpr};
+    use datafusion::physical_expr::EquivalenceProperties;
     use datafusion::physical_plan::execution_plan::{Boundedness, EmissionType};
     use datafusion::physical_plan::{
         DisplayAs, DisplayFormatType, PlanProperties, SendableRecordBatchStream,
@@ -306,13 +293,6 @@ mod tests {
 
         fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
             vec![]
-        }
-
-        fn apply_expressions(
-            &self,
-            _: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
-        ) -> Result<TreeNodeRecursion> {
-            Ok(TreeNodeRecursion::Continue)
         }
 
         fn with_new_children(

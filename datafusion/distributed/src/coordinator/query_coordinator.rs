@@ -26,10 +26,10 @@ use datafusion::common::tree_node::{Transformed, TreeNodeRecursion};
 use datafusion::common::{DataFusionError, HashSet, Result, internal_datafusion_err, internal_err};
 use datafusion::execution::TaskContext;
 use datafusion::physical_expr_common::metrics::{ExecutionPlanMetricsSet, Label, MetricBuilder};
+use datafusion::physical_plan::ExecutionPlan;
 use datafusion::physical_plan::metrics::{Count, Gauge};
 use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::stream::RecordBatchReceiverStreamBuilder;
-use datafusion::physical_plan::{ChildrenPropertiesMode, ExecutionPlan, ReplaceChildrenOptions};
 use datafusion::prelude::SessionConfig;
 use futures::future::try_join_all;
 use futures::stream::BoxStream;
@@ -414,10 +414,7 @@ impl<'a> StageCoordinator<'a> {
             // used yet" panic when the second task tries to pull from it.
             if plan.downcast_ref::<RepartitionExec>().is_some() {
                 let children = plan.children().into_iter().map(Arc::clone).collect();
-                let local_repartion_exec = plan.replace_children(
-                    children,
-                    ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-                )?;
+                let local_repartion_exec = plan.with_new_children(children)?;
                 return Ok(Transformed::yes(local_repartion_exec));
             }
             // we are explicitly not retransforming the entire plan. if other operators cause shared state errors they will error out.

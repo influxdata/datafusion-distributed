@@ -27,5 +27,45 @@ pub(crate) fn apply_dynamic_filter_update(
     let Some(source) = source.downcast_ref::<DynamicFilterPhysicalExpr>() else {
         return internal_err!("expected a dynamic filter update");
     };
-    target.update_from(source)
+    update_from(target, source)
+}
+
+/// Equivalent of `DynamicFilterPhysicalExpr::update_from`, which DataFusion 54 lacks.
+///
+/// `DynamicFilterPhysicalExpr::update` remaps the new predicate through the instance's remapped
+/// children before storing it, so it is called on an instance sharing `target`'s state whose
+/// children map onto themselves, which stores the source predicate unchanged.
+fn update_from(
+    target: &Arc<DynamicFilterPhysicalExpr>,
+    source: &DynamicFilterPhysicalExpr,
+) -> Result<()> {
+    let source_state = source.inner();
+    let target_state = target.inner();
+    if target_state.expression_id != source_state.expression_id {
+        return internal_err!(
+            "Cannot update dynamic filters with different expression IDs: {} and {}",
+            target_state.expression_id,
+            source_state.expression_id
+        );
+    }
+    // Consumers may have stopped tracking this filter after completion.
+    if target_state.is_complete {
+        return Ok(());
+    }
+    // Both share the same state already.
+    if target_state.generation == source_state.generation
+        && Arc::ptr_eq(&target_state.expr, &source_state.expr)
+    {
+        return Ok(());
+    }
+    let original_children = target.original_children().to_vec();
+    let unmapped = Arc::clone(target).with_new_children(original_children)?;
+    let Some(unmapped) = unmapped.downcast_ref::<DynamicFilterPhysicalExpr>() else {
+        return internal_err!("expected a dynamic filter");
+    };
+    unmapped.update(source_state.expr)?;
+    if source_state.is_complete {
+        unmapped.mark_complete();
+    }
+    Ok(())
 }

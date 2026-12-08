@@ -17,9 +17,7 @@ use dashmap::DashMap;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion};
 use datafusion::common::{Result, exec_err, plan_err};
 use datafusion::physical_plan::metrics::ExecutionPlanMetricsSet;
-use datafusion::physical_plan::{
-    ExecutionPlan, ExecutionPlanProperties, StatisticsArgs, StatisticsContext,
-};
+use datafusion::physical_plan::{ExecutionPlan, ExecutionPlanProperties};
 use futures::future::try_join_all;
 use std::any::TypeId;
 use std::num::NonZeroUsize;
@@ -244,7 +242,7 @@ fn estimated_driver_path_leaf_rows(plan: &Arc<dyn ExecutionPlan>) -> Option<usiz
     let mut total_rows = None;
     let _ = plan.apply_driver_path(None, |plan, _ctx| {
         if plan.children().is_empty() {
-            let stats = StatisticsContext::new().compute(plan.as_ref(), &StatisticsArgs::new())?;
+            let stats = plan.partition_statistics(None)?;
             if let Some(num_rows) = stats.num_rows.get_value() {
                 if let Some(total_rows) = &mut total_rows {
                     *total_rows += *num_rows;

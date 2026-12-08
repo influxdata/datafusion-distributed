@@ -121,14 +121,6 @@ pub fn df_metric_to_proto(metric: Arc<Metric>) -> Result<pb::Metric, DataFusionE
             partition,
             labels,
         }),
-        MetricValue::PeakMemoryUsage { name, gauge } => Ok(pb::Metric {
-            value: Some(pb::metric::Value::PeakMemoryUsage(pb::PeakMemoryUsage {
-                name: name.to_string(),
-                value: gauge.value() as u64
-            })),
-            partition,
-            labels,
-        }),
         MetricValue::Time { name, time } => Ok(pb::Metric {
             value: Some(pb::metric::Value::Time(pb::NamedTime {
                 name: name.to_string(),
@@ -381,8 +373,9 @@ pub fn metric_proto_to_df(metric: pb::Metric) -> Result<Arc<Metric>, DataFusionE
         Some(pb::metric::Value::PeakMemoryUsage(peak_memory_usage)) => {
             let gauge = Gauge::new();
             gauge.set(peak_memory_usage.value as usize);
+            // DataFusion 54 has no peak memory metric, so it is decoded as a plain gauge.
             Ok(Arc::new(Metric::new_with_labels(
-                MetricValue::PeakMemoryUsage {
+                MetricValue::Gauge {
                     name: Cow::Owned(peak_memory_usage.name),
                     gauge,
                 },
@@ -687,19 +680,6 @@ mod tests {
                         gauge: g1,
                     },
                     MetricValue::Gauge {
-                        name: n2,
-                        gauge: g2,
-                    },
-                ) => {
-                    assert_eq!(n1.as_ref(), n2.as_ref());
-                    assert_eq!(g1.value(), g2.value());
-                }
-                (
-                    MetricValue::PeakMemoryUsage {
-                        name: n1,
-                        gauge: g1,
-                    },
-                    MetricValue::PeakMemoryUsage {
                         name: n2,
                         gauge: g2,
                     },

@@ -25,7 +25,7 @@ use datafusion::common::{DataFusionError, Result};
 use datafusion::execution::TaskContext;
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
 use datafusion::physical_expr_common::metrics::{Count, Label, MetricBuilder, MetricValue, Time};
-use datafusion::physical_plan::metrics::{ExecutionPlanMetricsSet, Gauge};
+use datafusion::physical_plan::metrics::ExecutionPlanMetricsSet;
 use datafusion_proto::protobuf;
 use futures::future::{Either, pending, ready};
 use futures::stream::{BoxStream, select};
@@ -162,11 +162,7 @@ impl WorkerChannel for pb::worker_service_client::WorkerServiceClient<BoxCloneSy
 
         // Track the maximum memory used to buffer received messages.
         let mut curr_max_mem = 0;
-        let max_mem_used = Gauge::new();
-        MetricBuilder::new(&metrics).build(MetricValue::PeakMemoryUsage {
-            name: "max_mem_used".into(),
-            gauge: max_mem_used.clone(),
-        });
+        let max_mem_used = MetricBuilder::new(&metrics).global_gauge("max_mem_used");
         // Track the total encoded size of all received messages.
         let bytes_transferred =
             BytesMetricExt::bytes_counter(MetricBuilder::new(&metrics), "bytes_transferred");

@@ -4,18 +4,16 @@ use crate::distributed_planner::{NetworkBoundary, ProducerHead};
 use crate::execution_plans::common::scale_partitioning_props;
 use crate::stage::{LocalStage, Stage};
 use crate::worker::{PartitionMapping, WorkerConnectionPool};
-use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::{exec_err, not_impl_err, plan_err};
 use datafusion::error::Result;
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
-use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_expr_common::metrics::MetricsSet;
 use datafusion::physical_plan::limit::LocalLimitExec;
 use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
-    ChildrenPropertiesMode, DisplayAs, DisplayFormatType, EmptyRecordBatchStream, ExecutionPlan,
-    PlanProperties, ReplaceChildrenOptions, Statistics, StatisticsArgs, internal_err,
+    DisplayAs, DisplayFormatType, EmptyRecordBatchStream, ExecutionPlan, PlanProperties,
+    Statistics, internal_err,
 };
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
@@ -176,10 +174,7 @@ fn apply_fetch_through_projection(
         let new_input = input
             .with_fetch(Some(fetch))
             .unwrap_or_else(|| Arc::new(LocalLimitExec::new(input, fetch)));
-        return plan.replace_children(
-            vec![new_input],
-            ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-        );
+        return plan.with_new_children(vec![new_input]);
     }
 
     if plan.fetch().is_some_and(|existing| existing <= fetch) {
@@ -237,13 +232,6 @@ impl ExecutionPlan for NetworkCoalesceExec {
             Some(v) => vec![v],
             None => vec![],
         }
-    }
-
-    fn apply_expressions(
-        &self,
-        _f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
-    ) -> Result<TreeNodeRecursion> {
-        Ok(TreeNodeRecursion::Continue)
     }
 
     fn with_new_children(
@@ -348,13 +336,9 @@ impl ExecutionPlan for NetworkCoalesceExec {
         Some(self.worker_connections.metrics.clone_inner())
     }
 
-    fn statistics_from_inputs(
-        &self,
-        _input_stats: &[Arc<Statistics>],
-        args: &StatisticsArgs,
-    ) -> Result<Arc<Statistics>> {
+    fn partition_statistics(&self, partition: Option<usize>) -> Result<Arc<Statistics>> {
         self.input_stage.partition_statistics(
-            args.partition(),
+            partition,
             self.properties.output_partitioning().partition_count(),
             self.schema(),
         )

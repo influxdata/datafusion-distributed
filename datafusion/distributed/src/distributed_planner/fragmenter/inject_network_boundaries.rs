@@ -17,9 +17,7 @@ use datafusion::physical_plan::joins::{
 };
 use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
-use datafusion::physical_plan::{
-    ChildrenPropertiesMode, ExecutionPlan, PlanProperties, ReplaceChildrenOptions,
-};
+use datafusion::physical_plan::{ExecutionPlan, PlanProperties};
 use datafusion::prelude::SessionConfig;
 use std::any::TypeId;
 use std::num::NonZeroUsize;
@@ -351,10 +349,7 @@ async fn _inject_network_boundaries(
         task_count
     };
 
-    let plan = plan.replace_children(
-        processed_children,
-        ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-    )?;
+    let plan = plan.with_new_children(processed_children)?;
     // Cap the reconciled task count by the configured max-per-stage budget.
     let max_tasks = nb_ctx.max_tasks()?;
     if let Some(min) = task_count.get_min()
@@ -1457,7 +1452,6 @@ mod tests {
                     match plan.partitioning() {
                         Partitioning::RoundRobinBatch(_) => "RoundRobinBatch",
                         Partitioning::Hash(_, _) => "Hash",
-                        Partitioning::Range(_) => "Range",
                         Partitioning::UnknownPartitioning(_) => "UnknownPartitioning",
                     }
                 )

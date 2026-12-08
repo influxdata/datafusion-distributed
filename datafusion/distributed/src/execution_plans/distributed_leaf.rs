@@ -1,12 +1,8 @@
 use crate::DistributedTaskContext;
-use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::{Result, Statistics, exec_err, not_impl_err, plan_err};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
-use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_expr_common::metrics::MetricsSet;
-use datafusion::physical_plan::{
-    DisplayAs, DisplayFormatType, ExecutionPlan, PlanProperties, StatisticsArgs,
-};
+use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, PlanProperties};
 use std::fmt::Formatter;
 use std::sync::Arc;
 
@@ -170,13 +166,6 @@ impl ExecutionPlan for DistributedLeafExec {
         vec![]
     }
 
-    fn apply_expressions(
-        &self,
-        f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
-    ) -> Result<TreeNodeRecursion> {
-        self.original.apply_expressions(f)
-    }
-
     fn with_new_children(
         self: Arc<Self>,
         children: Vec<Arc<dyn ExecutionPlan>>,
@@ -212,22 +201,17 @@ impl ExecutionPlan for DistributedLeafExec {
         self.original.metrics()
     }
 
-    fn statistics_from_inputs(
-        &self,
-        _input_stats: &[Arc<Statistics>],
-        args: &StatisticsArgs,
-    ) -> Result<Arc<Statistics>> {
-        // `original` is deliberately hidden from `children()` so this remains a distributed leaf.
-        // It is itself a leaf, so its statistics do not require child inputs.
-        self.original.statistics_from_inputs(&[], args)
+    fn partition_statistics(&self, partition: Option<usize>) -> Result<Arc<Statistics>> {
+        self.original.partition_statistics(partition)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::common::ExecutionPlanExpressions;
     use crate::test_utils::plans::TestPlanBuilder;
-    use datafusion::common::tree_node::TreeNode;
+    use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 
     #[tokio::test]
     async fn exposes_original_leaf_expressions() -> Result<()> {

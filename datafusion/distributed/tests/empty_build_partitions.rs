@@ -8,7 +8,6 @@ mod tests {
     use datafusion::arrow::record_batch::RecordBatch;
     use datafusion::arrow::util::pretty::pretty_format_batches;
     use datafusion::common::Result;
-    use datafusion::common::config::ConfigNonZeroUsize;
     use datafusion::physical_plan::collect;
     use datafusion::prelude::SessionContext;
     use datafusion_distributed::test_utils::localhost::start_localhost_context;
@@ -78,7 +77,7 @@ mod tests {
             let mut state = state.write();
             let options = state.config_mut().options_mut();
             options.execution.target_partitions = 4;
-            options.execution.batch_size = ConfigNonZeroUsize::try_new(32)?;
+            options.execution.batch_size = 32;
             // Eager probe buffering masks the abandoned, never-polled receiver.
             options.execution.hash_join_buffering_capacity = 0;
             options.optimizer.enable_join_dynamic_filter_pushdown = false;

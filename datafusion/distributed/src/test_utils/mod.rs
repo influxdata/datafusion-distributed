@@ -11,6 +11,8 @@ pub mod session_context;
 pub mod test_work_unit_feed;
 pub mod work_unit_file_scan;
 
+pub use crate::common::ExecutionPlanExpressions;
+
 use std::path::Path;
 
 /// Root directory of the repository, which holds the shared `testdata/` directory.

@@ -1,3 +1,4 @@
+use crate::common::ExecutionPlanExpressions;
 use crate::dynamic_filtering::{discover_dynamic_filter_consumers, dynamic_filter_producer_schema};
 use crate::{
     ApplyDynamicFilter, CoordinatorToWorkerMsg, MaybeEncoded, ProducedDynamicFilter, TaskKey,
@@ -421,7 +422,6 @@ fn merge_predicates(
                 }
                 .to_owned(),
                 operands: predicates,
-                fail_on_overflow: false,
             }))),
         }),
     }

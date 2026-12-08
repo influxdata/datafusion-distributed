@@ -4,8 +4,8 @@ use crate::execution_plans::{ChildrenIsolatorUnionExec, ShuffleMode};
 use crate::{NetworkBoundaryExt, NetworkShuffleExec};
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::common::{Result, internal_err};
+use datafusion::physical_plan::ExecutionPlan;
 use datafusion::physical_plan::repartition::RepartitionExec;
-use datafusion::physical_plan::{ChildrenPropertiesMode, ExecutionPlan, ReplaceChildrenOptions};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -137,10 +137,7 @@ impl InjectNetworkBoundaryContext<'_> {
                 new_children
                     .push(self.propagate_task_count_until_network_boundaries(child, task_count)?);
             }
-            let c_i_union = Arc::new(c_i_union).replace_children(
-                new_children,
-                ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-            )?;
+            let c_i_union = Arc::new(c_i_union).with_new_children(new_children)?;
             Ok(self.plan_with_task_count(c_i_union, task_count))
 
         // Handle middle nodes.
@@ -150,10 +147,7 @@ impl InjectNetworkBoundaryContext<'_> {
                 new_children
                     .push(self.propagate_task_count_until_network_boundaries(child, task_count)?);
             }
-            let plan = Arc::clone(plan).replace_children(
-                new_children,
-                ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-            )?;
+            let plan = Arc::clone(plan).with_new_children(new_children)?;
             Ok(self.plan_with_task_count(plan, task_count))
         }
     }

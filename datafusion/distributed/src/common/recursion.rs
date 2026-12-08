@@ -2,8 +2,24 @@ use crate::execution_plans::ChildrenIsolatorUnionExec;
 use crate::{DistributedTaskContext, NetworkBoundaryExt};
 use datafusion::common::Result;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeIterator, TreeNodeRecursion};
-use datafusion::physical_plan::joins::{CrossJoinExec, HashJoinExec, NestedLoopJoinExec};
-use datafusion::physical_plan::{ChildStats, ExecutionPlan};
+use datafusion::physical_plan::aggregates::AggregateExec;
+use datafusion::physical_plan::buffer::BufferExec;
+use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
+use datafusion::physical_plan::coop::CooperativeExec;
+use datafusion::physical_plan::filter::FilterExec;
+use datafusion::physical_plan::joins::{
+    CrossJoinExec, HashJoinExec, NestedLoopJoinExec, PartitionMode, SortMergeJoinExec,
+};
+use datafusion::physical_plan::limit::{GlobalLimitExec, LocalLimitExec};
+use datafusion::physical_plan::projection::ProjectionExec;
+use datafusion::physical_plan::repartition::RepartitionExec;
+use datafusion::physical_plan::scalar_subquery::ScalarSubqueryExec;
+use datafusion::physical_plan::sorts::partial_sort::PartialSortExec;
+use datafusion::physical_plan::sorts::sort::SortExec;
+use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
+use datafusion::physical_plan::union::{InterleaveExec, UnionExec};
+use datafusion::physical_plan::windows::{BoundedWindowAggExec, WindowAggExec};
+use datafusion::physical_plan::{ExecutionPlan, ExecutionPlanProperties};
 use futures::future::{BoxFuture, try_join_all};
 use std::cell::RefCell;
 use std::future::Future;
@@ -71,7 +87,7 @@ pub(crate) trait TreeNodeExt {
     ///
     /// When `partition` is provided, the traversal also tracks which partition of each visited
     /// node feeds that partition of the root, and reports it in [DriverPathContext::partition].
-    /// The mapping comes from [ExecutionPlan::child_stats_requests]: a projection or a filter
+    /// The mapping comes from [child_stats_requests]: a projection or a filter
     /// keeps the partition index, a union remaps it to the input that owns it (skipping the
     /// others), and a repartition or a coalesce loses it.
     ///
@@ -235,7 +251,7 @@ impl TreeNodeExt for Arc<dyn ExecutionPlan> {
             let Some(partition) = ctx.partition else {
                 return vec![unknown; n_children];
             };
-            let requests = plan.child_stats_requests(Some(partition));
+            let requests = child_stats_requests(plan, partition);
             // Nodes that do not declare their child statistics skip every child by default, which
             // says nothing about how their partitions map to their children's partitions.
             if requests.len() != n_children || requests.iter().all(|r| *r == ChildStats::Skip) {
@@ -380,6 +396,93 @@ impl TreeNodeExt for Arc<dyn ExecutionPlan> {
             |node| Ok(Transformed::no(node)),
         )
     }
+}
+
+/// Which partition of each child a node reads to produce one of its partitions.
+#[derive(Clone, Copy, PartialEq)]
+enum ChildStats {
+    /// The child partition that feeds the node partition, or `None` if several of them do.
+    At(Option<usize>),
+    /// The child does not feed the node partition.
+    Skip,
+}
+
+/// Mirrors the `ExecutionPlan::child_stats_requests` implementations of DataFusion 55+, which
+/// DataFusion 54 lacks: maps `partition` of `plan` to the partition of each child that feeds it.
+///
+/// Operators not listed here declare nothing, so every child is skipped.
+fn child_stats_requests(plan: &Arc<dyn ExecutionPlan>, partition_idx: usize) -> Vec<ChildStats> {
+    let partition = Some(partition_idx);
+    if plan.is::<FilterExec>()
+        || plan.is::<ProjectionExec>()
+        || plan.is::<AggregateExec>()
+        || plan.is::<BufferExec>()
+        || plan.is::<CooperativeExec>()
+        || plan.is::<GlobalLimitExec>()
+        || plan.is::<LocalLimitExec>()
+        || plan.is::<PartialSortExec>()
+        || plan.is::<WindowAggExec>()
+        || plan.is::<BoundedWindowAggExec>()
+    {
+        return vec![ChildStats::At(partition)];
+    }
+    if plan.is::<RepartitionExec>()
+        || plan.is::<CoalescePartitionsExec>()
+        || plan.is::<SortPreservingMergeExec>()
+    {
+        return vec![ChildStats::At(None)];
+    }
+    if let Some(sort) = plan.downcast_ref::<SortExec>() {
+        let child_partition = partition.filter(|_| sort.preserve_partitioning());
+        return vec![ChildStats::At(child_partition)];
+    }
+    if plan.is::<ScalarSubqueryExec>() {
+        // Only the input (child 0) is used; the subqueries are skipped.
+        let mut requests = vec![ChildStats::Skip; plan.children().len()];
+        requests[0] = ChildStats::At(partition);
+        return requests;
+    }
+    if let Some(union) = plan.downcast_ref::<UnionExec>() {
+        // Only the input that owns the partition is needed.
+        let mut remaining = partition_idx;
+        let mut owner_found = false;
+        return (union.inputs().iter())
+            .map(|input| {
+                let partition_count = input.output_partitioning().partition_count();
+                if owner_found {
+                    ChildStats::Skip
+                } else if remaining < partition_count {
+                    owner_found = true;
+                    ChildStats::At(Some(remaining))
+                } else {
+                    remaining -= partition_count;
+                    ChildStats::Skip
+                }
+            })
+            .collect();
+    }
+    if let Some(interleave) = plan.downcast_ref::<InterleaveExec>() {
+        return vec![ChildStats::At(partition); interleave.inputs().len()];
+    }
+    if let Some(join) = plan.downcast_ref::<HashJoinExec>() {
+        return match join.partition_mode() {
+            // Left side is broadcast, so it always needs overall stats.
+            PartitionMode::CollectLeft => vec![ChildStats::At(None), ChildStats::At(partition)],
+            // Both sides are hash-partitioned symmetrically.
+            PartitionMode::Partitioned => {
+                vec![ChildStats::At(partition), ChildStats::At(partition)]
+            }
+            // Auto mode hasn't decided partitioning yet.
+            PartitionMode::Auto => vec![ChildStats::At(None), ChildStats::At(None)],
+        };
+    }
+    if plan.is::<CrossJoinExec>() || plan.is::<NestedLoopJoinExec>() {
+        return vec![ChildStats::At(None), ChildStats::At(partition)];
+    }
+    if plan.is::<SortMergeJoinExec>() {
+        return vec![ChildStats::At(partition), ChildStats::At(partition)];
+    }
+    vec![ChildStats::Skip; plan.children().len()]
 }
 
 #[cfg(test)]

@@ -12,9 +12,7 @@ use datafusion::common::{DataFusionError, Result, exec_datafusion_err, exec_err}
 use datafusion::common::{HashSet, ScalarValue};
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
-use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_expr_common::metrics::{Gauge, MetricValue, MetricsSet};
-use datafusion::physical_plan::metrics::MetricValue::PeakMemoryUsage;
 use datafusion::physical_plan::metrics::{ExecutionPlanMetricsSet, MetricBuilder, Time};
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
@@ -83,14 +81,7 @@ impl SamplerExecMetrics {
             kick_off_to_execution_p50: bdr().p50_latency("kick_off_to_execution_p50"),
             kick_off_to_execution_max: bdr().max_latency("kick_off_to_execution_max"),
             max_batches_peeked: bdr().max_gauge("max_batches_peeked"),
-            max_mem_used: {
-                let gauge = Gauge::new();
-                bdr().build(PeakMemoryUsage {
-                    name: "max_mem_used".into(),
-                    gauge: gauge.clone(),
-                });
-                gauge
-            },
+            max_mem_used: bdr().global_gauge("max_mem_used"),
             bytes_ready: BytesMetricExt::bytes_counter(bdr(), "bytes_ready"),
             elapsed_compute: {
                 let time = Time::new();
@@ -596,13 +587,6 @@ impl ExecutionPlan for SamplerExec {
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
         vec![&self.input]
-    }
-
-    fn apply_expressions(
-        &self,
-        _f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
-    ) -> Result<TreeNodeRecursion> {
-        Ok(TreeNodeRecursion::Continue)
     }
 
     fn with_new_children(

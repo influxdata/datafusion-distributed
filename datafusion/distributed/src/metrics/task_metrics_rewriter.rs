@@ -12,9 +12,9 @@ use datafusion::common::tree_node::Transformed;
 use datafusion::common::tree_node::TreeNode;
 use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::error::Result;
+use datafusion::physical_plan::ExecutionPlan;
 use datafusion::physical_plan::internal_err;
 use datafusion::physical_plan::metrics::{Label, Metric, MetricsSet};
-use datafusion::physical_plan::{ChildrenPropertiesMode, ExecutionPlan, ReplaceChildrenOptions};
 use std::sync::Arc;
 
 /// Format to use when displaying metrics for a distributed plan.
@@ -90,10 +90,7 @@ pub async fn rewrite_distributed_plan_with_metrics(
         Ok(Transformed::no(plan))
     })?;
     let plan = distributed_exec.with_plan_for_viz(Arc::clone(&transformed.data))?;
-    plan.replace_children(
-        vec![transformed.data],
-        ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-    )
+    plan.with_new_children(vec![transformed.data])
 }
 
 /// Gathers metrics that belong to a task as a whole rather than to an execution-plan node.

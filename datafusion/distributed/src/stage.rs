@@ -17,8 +17,7 @@ use datafusion::physical_expr::Partitioning;
 use datafusion::physical_plan::display::DisplayableExecutionPlan;
 use datafusion::physical_plan::metrics::{Label, Metric, MetricsSet};
 use datafusion::physical_plan::{
-    ColumnStatistics, ExecutionPlan, ExecutionPlanProperties, StatisticsArgs, StatisticsContext,
-    displayable,
+    ColumnStatistics, ExecutionPlan, ExecutionPlanProperties, displayable,
 };
 use itertools::Either;
 use std::collections::VecDeque;
@@ -168,10 +167,7 @@ impl Stage {
         schema: SchemaRef,
     ) -> Result<Arc<Statistics>> {
         match self {
-            Stage::Local(local) => StatisticsContext::new().compute(
-                local.plan.as_ref(),
-                &StatisticsArgs::new().with_partition(partition),
-            ),
+            Stage::Local(local) => local.plan.partition_statistics(partition),
             Stage::Remote(remote) => {
                 let runtime_stats = match remote.runtime_stats.get() {
                     Some(runtime_stats) => runtime_stats,

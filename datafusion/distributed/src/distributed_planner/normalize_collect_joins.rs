@@ -8,9 +8,7 @@ use datafusion::physical_expr::Partitioning;
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::joins::{HashJoinExec, NestedLoopJoinExec, PartitionMode};
 use datafusion::physical_plan::repartition::RepartitionExec;
-use datafusion::physical_plan::{
-    ChildrenPropertiesMode, ExecutionPlan, ExecutionPlanProperties, ReplaceChildrenOptions,
-};
+use datafusion::physical_plan::{ExecutionPlan, ExecutionPlanProperties};
 
 use super::DistributedConfig;
 use super::insert_broadcast::is_left_broadcast_safe;
@@ -140,12 +138,12 @@ pub(super) fn normalize_collect_joins(
                 && coalesce.fetch().is_none()
             {
                 Arc::clone(&node)
-                    .replace_children(
-                        vec![Arc::clone(coalesce.input()), Arc::clone(join.right())],
-                        ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-                    )?
+                    .with_new_children(vec![
+                        Arc::clone(coalesce.input()),
+                        Arc::clone(join.right()),
+                    ])?
                     .downcast_ref::<NestedLoopJoinExec>()
-                    .expect("replace_children changed the node type")
+                    .expect("with_new_children changed the node type")
                     .swap_inputs()?
             } else {
                 join.swap_inputs()?
@@ -216,6 +214,7 @@ fn both_sides_use_single_partition(
 mod tests {
     use super::*;
     use crate::assert_snapshot;
+    use crate::common::ExecutionPlanExpressions;
     use crate::test_utils::plans::{TestPlan, TestPlanBuilder};
     use datafusion::physical_plan::displayable;
 

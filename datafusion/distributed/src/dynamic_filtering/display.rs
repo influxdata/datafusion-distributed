@@ -1,5 +1,5 @@
 use crate::codec::roundtrip_pb;
-use crate::common::TreeNodeExt;
+use crate::common::{ExecutionPlanExpressions, TreeNodeExt};
 use crate::coordinator::DistributedExec;
 use crate::dynamic_filtering::{
     apply_dynamic_filter_update, discover_dynamic_filter_consumers,
@@ -15,9 +15,7 @@ use datafusion::execution::TaskContext;
 use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_plan::empty::EmptyExec;
 use datafusion::physical_plan::sorts::sort::SortExec;
-use datafusion::physical_plan::{
-    ChildrenPropertiesMode, ExecutionPlan, ExecutionPlanProperties, ReplaceChildrenOptions,
-};
+use datafusion::physical_plan::{ExecutionPlan, ExecutionPlanProperties};
 use std::sync::Arc;
 
 /// Rewrites an executed distributed plan with dynamic filters from the coordinator and its
@@ -111,10 +109,7 @@ pub async fn rewrite_distributed_plan_with_dynamic_filters(
         }
     }
     let plan = distributed_exec.with_plan_for_viz(Arc::clone(&plan_for_viz))?;
-    plan.replace_children(
-        vec![plan_for_viz],
-        ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute),
-    )
+    plan.with_new_children(vec![plan_for_viz])
 }
 
 /// Severs dynamic filter connections so we can update filter values for
@@ -201,11 +196,10 @@ fn isolate_sort_dynamic_filters_for_display(
             EmptyExec::new(input.schema())
                 .with_partitions(input.output_partitioning().partition_count()),
         ) as Arc<dyn ExecutionPlan>;
-        let recompute = ReplaceChildrenOptions::new(ChildrenPropertiesMode::Recompute);
-        let sort_with_placeholder = node.replace_children(vec![placeholder], recompute)?;
+        let sort_with_placeholder = node.with_new_children(vec![placeholder])?;
 
         let isolated = roundtrip_pb(sort_with_placeholder, task_ctx)?;
-        let isolated = isolated.replace_children(vec![input], recompute)?;
+        let isolated = isolated.with_new_children(vec![input])?;
 
         Ok(Transformed::yes(isolated))
     })
