@@ -23,8 +23,7 @@ queries or bench cases, not a whole suite.
 ## Things worth knowing
 
 - The profile stores the binary path as given, and `--with-samply` resolves symbols from it, so
-  use an absolute path (the same applies to `dfbench-iceberg`) or its frames show up as bare
-  addresses.
+  use an absolute path or its frames show up as bare addresses.
 - `dfbench run --workers N` runs the workers in the same process as the runner, so one profile
   sees everything. Workers share Tokio's threads, so select all busy `tokio-rt-worker` threads at
   once (`profiler-cli thread select t-1,t-2,...`) to see the whole process.

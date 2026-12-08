@@ -29,7 +29,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           components: clippy
-      - run: cargo clippy -p datafusion-distributed -p datafusion-distributed-iceberg --all-targets --all-features -- -D warnings
+      - run: cargo clippy -p datafusion-distributed --all-targets --all-features -- -D warnings
 
   unit-test:
     runs-on: ubuntu-latest
@@ -128,13 +128,6 @@ jobs:
           path: testdata/clickbench_parquet/
           key: "clickbench_parquet"
       - run: "cargo test -p datafusion-distributed --features clickbench --test integration clickbench_plans_test::"
-
-  iceberg-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - run: cargo test -p datafusion-distributed-iceberg -p datafusion-distributed-iceberg-test-tools
 
   chaos-test:
     runs-on: ubuntu-latest

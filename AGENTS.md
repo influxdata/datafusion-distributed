@@ -36,17 +36,14 @@ about a user's networking or deployment stack.
           remote-feed support.
         - `worker/`: worker service, sessions, task execution, and connections.
     - `tests/`: integration and correctness tests.
-- `datafusion/distributed-iceberg/`: Iceberg integration crate.
-- `datafusion/distributed-iceberg-test-tools/`: shared Iceberg test fixtures.
 - `datafusion/distributed-console/`: terminal console for observing a cluster.
 - `datafusion/distributed-cli/`: distributed variant of the DataFusion CLI.
 - `datafusion/datasets/`: TPC-H, TPC-DS and ClickBench
   dataset generation shared by tests and benchmarks; it must not depend on
   `datafusion-distributed`.
-- `datafusion/distributed-benchmarks/`, `datafusion/distributed-iceberg-benchmarks/`,
-  `datafusion/distributed-remote-worker/`: local benchmark crates, remote
-  benchmark worker, and microbenchmarks; do not change benchmark behavior as an
-  incidental part of a library change.
+- `datafusion/distributed-benchmarks/`, `datafusion/distributed-remote-worker/`:
+  local benchmark crate, remote benchmark worker, and microbenchmarks; do not
+  change benchmark behavior as an incidental part of a library change.
 - `examples/`: runnable usage examples for the core library (wired into
   `datafusion/distributed/Cargo.toml` as `[[example]]` targets).
 - `testdata/`: datasets and queries shared by all crates.

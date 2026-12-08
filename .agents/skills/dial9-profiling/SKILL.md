@@ -1,6 +1,6 @@
 ---
 name: dial9-profiling
-description: Record and analyze dial9 Tokio runtime traces of `dfbench` and `dfbench-iceberg` (poll spans, scheduling delays, worker utilization, queue depth, rusage, and on Linux: CPU/off-CPU stacks, heap allocations, socket accept queues, and task dumps). Use when asked why async tasks are delayed, blocked, or under-utilizing workers, or to inspect runtime behavior alongside query iterations. For pure macOS CPU flamegraphs, see the samply-profiling skill.
+description: Record and analyze dial9 Tokio runtime traces of `dfbench` (poll spans, scheduling delays, worker utilization, queue depth, rusage, and on Linux: CPU/off-CPU stacks, heap allocations, socket accept queues, and task dumps). Use when asked why async tasks are delayed, blocked, or under-utilizing workers, or to inspect runtime behavior alongside query iterations. For pure macOS CPU flamegraphs, see the samply-profiling skill.
 metadata:
   # Only for contributors to this repository, so `npx skills add` does not offer it.
   internal: true
@@ -8,7 +8,7 @@ metadata:
 
 # Profiling with dial9
 
-`dfbench` and `dfbench-iceberg` are wired up with `dial9::recorder_from_env` (disabled by default).
+`dfbench` is wired up with `dial9::recorder_from_env` (disabled by default).
 Build into a separate `CARGO_TARGET_DIR` with `tokio_unstable`, frame pointers, and the `profiling`
 profile so normal builds and caches stay untouched:
 

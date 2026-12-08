@@ -78,18 +78,8 @@ export AWS_REGION=us-east-1 # use your bucket's region
 The region is read from the environment or selected profile. Credentials must
 remain valid for the whole run; the generator does not refresh them.
 
-Iceberg's storage library supports environment credentials and instance roles.
-For an SSO session, export credentials before converting a local dataset to
-Iceberg:
-
-```shell
-eval "$(aws configure export-credentials --profile my-profile --format env)"
-```
-
 The destination bucket must already exist. Generation needs list, read and write
-access, including multipart upload access. Iceberg metadata and manifests are
-created with their final S3 paths; no metadata rewriting or filesystem sync is
-needed.
+access, including multipart upload access.
 
 ### Running Benchmarks in single-node mode
 
@@ -103,8 +93,7 @@ cargo run -p datafusion-distributed-benchmarks --release -- run --dataset $DATAS
 
 - `--dataset`: Dataset directory, absolute or relative to the current directory. Its
   `<benchmark>_<format>`
-  directory selects the queries: `tpch_parquet` and `tpch_iceberg` run the TPC-H
-  queries.
+  directory selects the queries: `tpch_parquet` runs the TPC-H queries.
 
 ### Running benchmarks with local workers
 
@@ -141,52 +130,10 @@ distributed.broadcast_joins: true
 `--debug` and dynamic task count read them; set `distributed.collect_metrics: false`
 to turn them off.
 
-### Iceberg benchmarks
-
-Iceberg preparation and execution live in a separate package so the benchmark
-crate used by the root integration tests does not depend on Iceberg. Prepare the
-Parquet input, then convert it:
+### Comparing results
 
 ```shell
-DATASET=$(cargo run -p datafusion-distributed-benchmarks --release -- prepare-tpch)
-ICEBERG=$(cargo run -p datafusion-distributed-iceberg-benchmarks --release -- prepare \
-  --input $DATASET)
-
-# Or write the Iceberg representation directly to S3:
-cargo run -p datafusion-distributed-iceberg-benchmarks --release -- prepare \
-  --input $DATASET \
-  --output s3://my-bucket/tpch_iceberg/${DATASET#*tpch_parquet/}/target_file_size=1099511627776
-```
-
-Without `--output`, the conversion writes the matching `tpch_iceberg` dataset,
-with the source's parameters followed by `target_file_size`, and leaves the
-source unchanged:
-
-```
-testdata/tpch_iceberg/scale_factor=1/.../sorted=false/target_file_size=1099511627776/
-```
-
-It streams one source file at a time into unpartitioned, append-only Iceberg
-tables. Source file boundaries are preserved unless `--target-file-size`
-requests rolling. As with
-`prepare-*`, `_SUCCESS` is written last, converting into a complete dataset does
-nothing, and any other non-empty destination is rejected. An existing Iceberg
-copy is therefore not updated when the Parquet source is regenerated: remove it
-and convert again. When choosing `--output`, keep the
-`<benchmark>_iceberg` directory in the path so that `run` can select the
-queries.
-
-Run each representation with its format-specific binary, then compare them with
-`dfbench`:
-
-```shell
-cargo run -p datafusion-distributed-benchmarks --release -- run \
-  --workers 2 --dataset $DATASET -c datafusion.execution.target_partitions=2
-cargo run -p datafusion-distributed-iceberg-benchmarks --release -- run \
-  --workers 2 --dataset $ICEBERG -c datafusion.execution.target_partitions=2
-
-dfbench compare $DATASET $ICEBERG
-dfbench compare $DATASET@base $ICEBERG@candidate
+dfbench compare $DATASET@base $DATASET@candidate
 dfbench compare base candidate --dataset $DATASET
 ```
 
@@ -195,20 +142,13 @@ branch defaults to the current branch. With `--dataset`, both positional
 arguments remain literal branch names. Each dataset uses the existing
 `.results/<branch>/` and `previous.json` layout.
 
-Absolute dataset paths are supported when they follow the same layout. Iceberg
-runs always load manifest column statistics. Source file boundaries come from
-the Parquet dataset's `--max-file-size`. Generated metadata contains absolute
-local locations; cloud publication and remote harness support remain separate
-work.
+Absolute dataset paths are supported when they follow the same layout.
 
 ### Remote worker
 
 The remote benchmark harness uses the `worker` binary in the
-`datafusion-distributed-remote-worker` package. It serves Parquet benchmarks by
-default. Build the same binary with the `iceberg` feature to enable Iceberg
-session configuration on both the coordinator and every distributed worker:
+`datafusion-distributed-remote-worker` package. It serves Parquet benchmarks:
 
 ```shell
 cargo build -p datafusion-distributed-remote-worker --release
-cargo build -p datafusion-distributed-remote-worker --release --features iceberg
 ```

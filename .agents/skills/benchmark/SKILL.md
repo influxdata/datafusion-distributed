@@ -1,6 +1,6 @@
 ---
 name: benchmark
-description: Run and compare the local dfbench benchmarks (TPC-H, TPC-DS, ClickBench, over Parquet or Iceberg) and the criterion benches. Use when asked to benchmark a change, compare branches or flag configurations, or verify a performance claim. For finding where time goes, see the samply-profiling skill.
+description: Run and compare the local dfbench benchmarks (TPC-H, TPC-DS, ClickBench, over Parquet) and the criterion benches. Use when asked to benchmark a change, compare branches or flag configurations, or verify a performance claim. For finding where time goes, see the samply-profiling skill.
 metadata:
   # Only for contributors to this repository, so `npx skills add` does not offer it.
   internal: true
@@ -46,22 +46,6 @@ overridden by repeated `-c key=value` flags, e.g. `-c distributed.dynamic_task_c
 `dfd plan` (`-p datafusion-distributed-cli`) inspects. Split that stdout into one file per dump
 right after the run and write the `NOTES.md` that goes with them, as the `plan-dump` skill
 describes, before analysing anything.
-
-## Iceberg
-
-The same benchmarks run over Iceberg tables with the `dfbench-iceberg` binary, which takes the
-same `run` options:
-
-```shell
-cargo build -p datafusion-distributed-iceberg-benchmarks --release
-ICEBERG=$(target/release/dfbench-iceberg prepare --input $DATASET)
-target/release/dfbench-iceberg run --dataset $ICEBERG --workers 8 -i 5
-target/release/dfbench compare $DATASET $ICEBERG                     # Parquet vs Iceberg results
-```
-
-`prepare` converts an existing Parquet dataset; converting into a complete dataset is a no-op, so
-remove the Iceberg copy after regenerating its source. Iceberg runs always load manifest column
-statistics. See `datafusion/distributed-benchmarks/README.md` for S3 output and other options.
 
 ## Things worth knowing
 
