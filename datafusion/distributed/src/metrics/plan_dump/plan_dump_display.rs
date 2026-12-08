@@ -1152,14 +1152,14 @@ mod tests {
         )?;
         let stage1 = display_plan_dump(dump, DisplayPlanDumpOptions::default().with_stage_id(1))?;
         let combined = format!("{stages}\n{head}\n{stage1}");
-        assert_snapshot!(combined, @r"
+        assert_snapshot!(combined, @"
         DistributedExec
         └─ Stage 1 (Coalesce) tasks=3 partitions=12
 
         DistributedExec
         └─ SortPreservingMergeExec: fetch=3
-           └─ ProjectionExec
-              └─ SortExec: TopK(fetch=3), preserve_partitioning=[true]
+           └─ SortExec: TopK(fetch=3), preserve_partitioning=[true]
+              └─ ProjectionExec
                  └─ AggregateExec: mode=FinalPartitioned
                     └─ RepartitionExec: partitioning=Hash(4), input_partitions=4
                        └─ AggregateExec: mode=Partial

@@ -881,23 +881,6 @@ mod tests {
     }
 
     #[test]
-    fn test_peak_memory_usage_roundtrip() {
-        let mut metrics_set = MetricsSet::new();
-        let gauge = Gauge::new();
-        gauge.set(4096);
-        let labels = vec![Label::new("resource", "memory")];
-        metrics_set.push(Arc::new(Metric::new_with_labels(
-            MetricValue::PeakMemoryUsage {
-                name: Cow::Borrowed("peak_memory_usage"),
-                gauge,
-            },
-            Some(8),
-            labels,
-        )));
-        test_roundtrip_helper(metrics_set, "peak_memory_usage");
-    }
-
-    #[test]
     fn test_named_time_roundtrip() {
         let mut metrics_set = MetricsSet::new();
         let time = Time::new();

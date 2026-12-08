@@ -554,11 +554,11 @@ mod tests {
             .distributed_planner(false)
             .broadcast_joins(false);
         let annotated = annotate_test_plan(test_plan_builder, query).await;
-        assert_snapshot!(annotated, @r"
+        assert_snapshot!(annotated, @"
         SortPreservingMergeExec: task_count=TaskCountAnnotation: soft=2.67, exact=1
           NetworkCoalesceExec: task_count=TaskCountAnnotation: soft=2.67, exact=1
-            ProjectionExec: task_count=TaskCountAnnotation: soft=2.67, exact=3
-              SortExec: task_count=TaskCountAnnotation: soft=2.67, exact=3
+            SortExec: task_count=TaskCountAnnotation: soft=2.67, exact=3
+              ProjectionExec: task_count=TaskCountAnnotation: soft=2.67, exact=3
                 AggregateExec: task_count=TaskCountAnnotation: soft=2.67, exact=3
                   NetworkShuffleExec: task_count=TaskCountAnnotation: soft=2.67, exact=3
                     RepartitionExec(Hash): task_count=TaskCountAnnotation: soft=4.00, exact=4
@@ -853,19 +853,18 @@ mod tests {
             .broadcast_joins(false)
             .desired_task_count_handler(fractional_leaf_desired_task_count_handler);
         let annotated = annotate_test_plan(test_plan_builder, query).await;
-        assert_snapshot!(annotated, @r"
+        assert_snapshot!(annotated, @"
         ChildrenIsolatorUnionExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
           AggregateExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
             NetworkShuffleExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
               RepartitionExec(Hash): task_count=TaskCountAnnotation: soft=0.40, exact=1
                 AggregateExec: task_count=TaskCountAnnotation: soft=0.40, exact=1
                   DistributedLeafExec: task_count=TaskCountAnnotation: soft=0.40, exact=1
-          ProjectionExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
-            AggregateExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
-              NetworkShuffleExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
-                RepartitionExec(Hash): task_count=TaskCountAnnotation: soft=0.40, exact=1
-                  AggregateExec: task_count=TaskCountAnnotation: soft=0.40, exact=1
-                    DistributedLeafExec: task_count=TaskCountAnnotation: soft=0.40, exact=1
+          AggregateExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
+            NetworkShuffleExec: task_count=TaskCountAnnotation: soft=0.53, exact=1
+              RepartitionExec(Hash): task_count=TaskCountAnnotation: soft=0.40, exact=1
+                AggregateExec: task_count=TaskCountAnnotation: soft=0.40, exact=1
+                  DistributedLeafExec: task_count=TaskCountAnnotation: soft=0.40, exact=1
         ");
     }
 
@@ -1048,7 +1047,7 @@ mod tests {
         assert_snapshot!(physical_plan_string, @"
         HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(RainToday@1, RainToday@1)], projection=[MinTemp@0, MaxTemp@2]
           DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MinTemp, RainToday], file_type=parquet
-          DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MaxTemp, RainToday], file_type=parquet, predicate=DynamicFilter [ empty ], dynamic_rg_pruning=eligible
+          DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MaxTemp, RainToday], file_type=parquet, predicate=DynamicFilter [ empty ]
         ");
 
         // With target_partitions=1, there is no CoalescePartitionsExec initially
