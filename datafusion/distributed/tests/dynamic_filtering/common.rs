@@ -1,16 +1,11 @@
 use datafusion::arrow::datatypes::DataType;
 use datafusion::common::test_util::batches_to_sort_string;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion};
-use datafusion::common::{Result, ScalarValue, SplitPoint, internal_err};
-use datafusion::datasource::file_format::parquet::ParquetFormat;
-use datafusion::datasource::listing::{
-    ListingOptions, ListingTable, ListingTableConfig, ListingTableUrl,
-};
-use datafusion::logical_expr::{Partitioning, RangePartitioning};
+use datafusion::common::{Result, internal_err};
 use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_expr::expressions::{Column, DynamicFilterPhysicalExpr, UnKnownColumn};
 use datafusion::physical_plan::{ExecutionPlan, collect};
-use datafusion::prelude::{SessionContext, col};
+use datafusion::prelude::{ParquetReadOptions, SessionContext};
 use datafusion_distributed::test_utils::ExecutionPlanExpressions;
 use datafusion_distributed::test_utils::localhost::start_localhost_context;
 use datafusion_distributed::test_utils::parquet::register_parquet_tables;
@@ -143,6 +138,8 @@ pub(crate) async fn execute_range_partitioned_query(
         let mut state = state.write();
         let options = state.config_mut().options_mut();
         options.execution.target_partitions = 2;
+        // Preserve hive-style file partitions.
+        options.optimizer.preserve_file_partitions = 1;
         options.optimizer.hash_join_single_partition_threshold = 0;
         options.optimizer.hash_join_single_partition_threshold_rows = 0;
     }
@@ -155,28 +152,18 @@ pub(crate) async fn execute_range_partitioned_query(
     execute_query_and_display(&ctx, sql, expected_rows, true, false).await
 }
 
+/// Registers a hive-partitioned table. DataFusion 54 has no Range partitioning, so the
+/// pre-partitioned layout is declared through `preserve_file_partitions`, which groups files
+/// by partition value and reports Hash partitioning on `partition_column`.
 async fn register_range_partitioned_table(
     ctx: &SessionContext,
     name: &str,
     path: &str,
     partition_column: &str,
 ) -> Result<()> {
-    let table_url = ListingTableUrl::parse(path)?;
-    let output_partitioning = Partitioning::Range(RangePartitioning::try_new(
-        vec![col(partition_column).sort(true, false)],
-        vec![SplitPoint::new(vec![ScalarValue::Utf8(Some(
-            "C".to_string(),
-        ))])],
-    )?);
-    let options = ListingOptions::new(Arc::new(ParquetFormat::default()))
-        .with_table_partition_cols(vec![(partition_column.to_string(), DataType::Utf8)])
-        .with_output_partitioning(Some(output_partitioning));
-    let config = ListingTableConfig::new(table_url)
-        .with_listing_options(options)
-        .infer_schema(&ctx.state())
-        .await?;
-    ctx.register_table(name, Arc::new(ListingTable::try_new(config)?))?;
-    Ok(())
+    let options = ParquetReadOptions::default()
+        .table_partition_cols(vec![(partition_column.to_string(), DataType::Utf8)]);
+    ctx.register_parquet(name, path, options).await
 }
 
 async fn execute_query_and_display(

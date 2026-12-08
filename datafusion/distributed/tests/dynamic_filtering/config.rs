@@ -50,7 +50,7 @@ mod tests {
         └──────────────────────────────────────────────────
           ┌───── Stage 3 ── tasks=2, partitions=3
           │ AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]
-          │   HashJoinExec: mode=Partitioned, join_type=RightSemi, on=[(key@0, RainToday@0)], projection=[]
+          │   HashJoinExec: mode=Partitioned, join_type=Inner, on=[(key@0, RainToday@0)], projection=[]
           │     AggregateExec: mode=FinalPartitioned, gby=[key@0 as key], aggr=[]
           │       [Stage 1] => NetworkShuffleExec: output_partitions=3, input_tasks=2
           │     [Stage 2] => NetworkShuffleExec: output_partitions=3, input_tasks=2
@@ -65,8 +65,8 @@ mod tests {
             ┌───── Stage 2 ── tasks=2, partitions=6
             │ RepartitionExec: partitioning=Hash([RainToday@0], 6), input_partitions=3
             │   DistributedLeafExec:
-            │     t0: DataSourceExec: file_groups={3 groups: [[/testdata/weather/result-000000.parquet:<int>..<int>], [/testdata/weather/result-000000.parquet:<int>..<int>, /testdata/weather/result-000001.parquet:<int>..<int>], [/testdata/weather/result-000002.parquet:<int>..<int>]]}, projection=[RainToday], file_type=parquet, predicate=DynamicFilter [ empty ], dynamic_rg_pruning=eligible
-            │     t1: DataSourceExec: file_groups={3 groups: [[/testdata/weather/result-000000.parquet:<int>..<int>], [/testdata/weather/result-000001.parquet:<int>..<int>, /testdata/weather/result-000002.parquet:<int>..<int>], [/testdata/weather/result-000002.parquet:<int>..<int>]]}, projection=[RainToday], file_type=parquet, predicate=DynamicFilter [ empty ], dynamic_rg_pruning=eligible
+            │     t0: DataSourceExec: file_groups={3 groups: [[/testdata/weather/result-000000.parquet:<int>..<int>], [/testdata/weather/result-000000.parquet:<int>..<int>, /testdata/weather/result-000001.parquet:<int>..<int>], [/testdata/weather/result-000002.parquet:<int>..<int>]]}, projection=[RainToday], file_type=parquet, predicate=DynamicFilter [ empty ]
+            │     t1: DataSourceExec: file_groups={3 groups: [[/testdata/weather/result-000000.parquet:<int>..<int>], [/testdata/weather/result-000001.parquet:<int>..<int>, /testdata/weather/result-000002.parquet:<int>..<int>], [/testdata/weather/result-000002.parquet:<int>..<int>]]}, projection=[RainToday], file_type=parquet, predicate=DynamicFilter [ empty ]
             └──────────────────────────────────────────────────
         ");
         Ok(())
