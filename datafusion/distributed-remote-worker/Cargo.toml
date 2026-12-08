@@ -14,7 +14,6 @@ datafusion-distributed = { path = "../distributed", features = [
   "integration",
   "system-metrics",
 ] }
-datafusion-distributed-iceberg = { path = "../distributed-iceberg" }
 dial9 = { version = "0.5", features = [
   "tokio",
   "schedule-latency",
@@ -28,7 +27,7 @@ env_logger = "0.11.8"
 futures = "0.3.31"
 log = "0.4.27"
 mimalloc = "0.1"
-object_store = { version = "0.14", features = ["aws"] }
+object_store = { version = "0.13", features = ["aws"] }
 serde = { version = "1.0.219", features = ["derive"] }
 structopt = "0.3.26"
 tokio = { version = "1.48", features = ["full"] }

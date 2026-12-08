@@ -2,7 +2,6 @@ use crate::parquet_layout::{ParquetLayout, TableColumns, TableWriter};
 use crate::progress::dataset_progress;
 use crate::{common, output::DatasetOutput};
 use arrow::datatypes::{Field, Schema};
-use arrow::error::ArrowError;
 use arrow::record_batch::RecordBatch;
 use datafusion::common::exec_datafusion_err;
 use datafusion::error::DataFusionError;
@@ -96,12 +95,12 @@ async fn generate_table<A>(
     progress: &ProgressBar,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
-    A: Iterator<Item = Result<RecordBatch, ArrowError>>,
+    A: Iterator<Item = Result<arrow_59::record_batch::RecordBatch, arrow_59::error::ArrowError>>,
 {
     let mut writer = TableWriter::new(output, &spec.layout, table_name, table_columns(table_name));
     let mut rows = 0;
     for batch in data_source {
-        let batch = batch?;
+        let batch = common::to_arrow_58(batch?)?;
         rows += batch.num_rows() as u64;
         progress.set_message(format!("{table_name}: {} rows", HumanCount(rows)));
         writer.write(canonical_names(batch, table_name)?).await?;

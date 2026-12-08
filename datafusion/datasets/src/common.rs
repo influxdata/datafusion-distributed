@@ -1,3 +1,5 @@
+use arrow::ipc::reader::StreamReader;
+use arrow::record_batch::RecordBatch;
 use datafusion::common::{DataFusionError, internal_datafusion_err, internal_err};
 use datafusion::prelude::{ParquetReadOptions, SessionContext};
 use std::fs;
@@ -9,6 +11,22 @@ pub(crate) fn workspace_root() -> &'static Path {
         .ancestors()
         .nth(2)
         .expect("datasets crate should be at datafusion/datasets in the workspace")
+}
+
+/// Converts a batch produced by the tpchgen-rs generators, which are built on arrow 59, into the
+/// arrow version this crate uses by round-tripping it through the IPC stream format.
+pub(crate) fn to_arrow_58(
+    batch: arrow_59::record_batch::RecordBatch,
+) -> Result<RecordBatch, Box<dyn std::error::Error>> {
+    let mut buffer = Vec::new();
+    let mut writer = arrow_59::ipc::writer::StreamWriter::try_new(&mut buffer, &batch.schema())?;
+    writer.write(&batch)?;
+    writer.finish()?;
+    drop(writer);
+    StreamReader::try_new(buffer.as_slice(), None)?
+        .next()
+        .ok_or_else(|| internal_datafusion_err!("IPC stream holds no record batch"))?
+        .map_err(Into::into)
 }
 
 pub fn get_queries(path: &str) -> Vec<String> {

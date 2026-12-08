@@ -8,17 +8,20 @@ publish = false
 [dependencies]
 datafusion = { workspace = true, features = ["parquet"] }
 tokio = { version = "1.48", features = ["full"] }
-parquet = { version = "60" }
+parquet = { version = "58" }
 structopt = { version = "0.3.26" }
 futures = "0.3.31"
 indicatif = "0.18"
-arrow = { version = "60" }
+arrow = { version = "58" }
 tpchgen = { git = "https://github.com/clflushopt/tpchgen-rs", rev = "024dfbe439c4e51287f58eaef4beb517c96dd1f4" }
-tpchgen-arrow = { git = "https://github.com/clflushopt/tpchgen-rs", rev = "024dfbe439c4e51287f58eaef4beb517c96dd1f4" }
+tpchgen-arrow = { git = "https://github.com/clflushopt/tpchgen-rs", rev = "024dfbe439c4e51287f58eaef4beb517c96dd1f4", default-features = false, features = ["arrow_59"] }
 tpcdsgen = { git = "https://github.com/clflushopt/tpchgen-rs", rev = "024dfbe439c4e51287f58eaef4beb517c96dd1f4" }
-tpcdsgen-arrow = { git = "https://github.com/clflushopt/tpchgen-rs", rev = "024dfbe439c4e51287f58eaef4beb517c96dd1f4" }
+tpcdsgen-arrow = { git = "https://github.com/clflushopt/tpchgen-rs", rev = "024dfbe439c4e51287f58eaef4beb517c96dd1f4", default-features = false, features = ["arrow_59"] }
+# No tpchgen-rs revision builds the generators on arrow 58, so their arrow 59 batches are
+# converted through the IPC format (see `common::to_arrow_58`).
+arrow_59 = { package = "arrow", version = "59", default-features = false, features = ["ipc"] }
 reqwest = "0.12"
-object_store = { version = "0.14", features = ["aws"] }
+object_store = { version = "0.13", features = ["aws"] }
 aws-config = "1"
 aws-credential-types = "1"
 url = "2"
